@@ -519,7 +519,7 @@ function sendToServer(url, payload){
               recordId:   payload.recordId || '',
               formName:   payload.formName || '',
               /* the state JSON is what lets the hub reload this record for signing */
-              state:      payload.state ? JSON.stringify(payload.state) : ''
+              state:      payload.state ? (typeof payload.state === 'string' ? payload.state : JSON.stringify(payload.state)) : ''
             }, payload.screenshot).then(function(){ resolve(true); });
           } else {
             resolve(true);
@@ -1140,8 +1140,13 @@ async function loadForVerify(rowNum){
     const r = await fetch(url);
     const j = await r.json();
     if(!j || !j.state){ alert('That record has no saved data to reload.'); return; }
+    /* Records sent 17 Nov - 1 Dec 2026 have the state wrapped twice (a text
+       inside a text). Unwrap until it is the real record, so they open too. */
+    let st = JSON.parse(j.state);
+    for(let k = 0; k < 3 && typeof st === 'string'; k++) st = JSON.parse(st);
+    if(!st || !st.rows){ alert('That record has no saved data to reload.'); return; }
     resetSilently();
-    restoreState(JSON.parse(j.state));
+    restoreState(st);
     closeVerifyPanel();
     setVerifyMode(true, rowNum);
     window.scrollTo(0, document.body.scrollHeight);
