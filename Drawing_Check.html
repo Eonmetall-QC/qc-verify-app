@@ -577,7 +577,7 @@ function loadPhotoFromUrl(src, thenRead){
       const dataUrl = c.toDataURL('image/jpeg', 0.85);
       const final = new Image();
       final.onload = () => {
-        PHOTO = { dataUrl: dataUrl, w: w, h: h, img: final };
+        PHOTO = { dataUrl: dataUrl, w: w, h: h, img: final, seq: ++PHOTO_SEQ, turns: 0 };
         if(origUrl){ PHOTO.orig = origUrl; PHOTO.cleaned = true; PHOTO.turns = 0; }
         else if(thenRead && isMeasure()){ PHOTO.orig = dataUrl; PHOTO.cleaned = false; PHOTO.turns = 0; }
         document.body.classList.add('has-photo');
@@ -616,7 +616,8 @@ function rotatePhoto(dir){
   img.onload = () => {
     const prev = PHOTO;
     PHOTO = { dataUrl: dataUrl, w: w, h: h, img: img };
-    if(prev && prev.orig){ PHOTO.orig = prev.orig; PHOTO.cleaned = prev.cleaned; PHOTO.turns = ((prev.turns || 0) + dir + 4) % 4; PHOTO.quality = prev.quality; }
+    if(prev){ PHOTO.seq = prev.seq; PHOTO.turns = ((prev.turns || 0) + dir + 4) % 4; PHOTO.quality = prev.quality; }
+    if(prev && prev.orig){ PHOTO.orig = prev.orig; PHOTO.cleaned = prev.cleaned; }
     if(isMeasure()) rotatePoints(dir);
     if(SIGNED) STAMP = findBlankSpot(PHOTO.img, PHOTO.w, PHOTO.h);
     redrawPhoto();
@@ -1171,6 +1172,7 @@ function autoOpenVerifyFromUrl(){
    sent, so the Inbox row, Drive photo and supervisor verification work exactly
    as for a handwritten sheet. "Handwritten sheet" mode is unchanged. */
 const MODE_KEY = 'dc_mode_v1';
+let PHOTO_SEQ = 0;
 let MODE = 'measure';
 let POINTS = [];          /* {x,y, bx,by (fractions), nominal, kind, tol, tolManual, value} */
 let DIMS = [];            /* printed dimensions found by AI: {value, kind, fx, fy} */
@@ -1534,13 +1536,14 @@ async function readDims(){
   if(!PHOTO) return;
   if(navigator.onLine === false){ setAiLine('Offline: type the drawing values yourself, or connect and tap Read again.', 'err'); return; }
   const btn = document.getElementById('btnReread'); btn.disabled = true;
-  const shot = PHOTO, t0 = Date.now();
+  const shot = PHOTO, seq = PHOTO.seq, turns0 = PHOTO.turns || 0, t0 = Date.now();
+  const same = () => PHOTO && PHOTO.seq === seq;      /* same photo, even if it was rotated meanwhile */
   const busy = () => setAiLine('Reading the drawing title and dimensions… ' + Math.round((Date.now() - t0) / 1000) + ' s (usually 10–40 s). You can start tapping points now.', 'busy');
-  busy(); const tick = setInterval(() => { if(PHOTO === shot) busy(); }, 1000);
+  busy(); const tick = setInterval(() => { if(same()) busy(); }, 1000);
   const res = await dcCall({ action: 'dcDims', mime: 'image/jpeg', image: PHOTO.dataUrl.split(',')[1] }, 45);
   clearInterval(tick);
   btn.disabled = false;
-  if(PHOTO !== shot) return;                   /* photo changed meanwhile */
+  if(!same()) return;                          /* a new photo was taken meanwhile */
   if(!res || !res.ok){
     const msg = String((res && res.error) || 'no answer from the server');
     setAiLine((/GEMINI_API_KEY|api key/i.test(msg) ? 'Reading is not set up on the server (Gemini key).'
@@ -1558,6 +1561,8 @@ async function readDims(){
     return { value: String(d.value || '').replace(/[^\d.]/g, ''), kind: K[String(d.kind || '').toLowerCase()] || 'other',
              fx: b.length === 4 ? (b[1] + b[3]) / 2000 : -1, fy: b.length === 4 ? (b[0] + b[2]) / 2000 : -1 };
   }).filter(d => d.value);
+  for(let t = 0; t < ((PHOTO.turns || 0) - turns0 + 4) % 4; t++)      /* photo turned right while reading */
+    DIMS.forEach(d => { if(d.fx >= 0){ const x = d.fx; d.fx = 1 - d.fy; d.fy = x; } });
   const title = String(a.drawing_title || '').trim();
   const dwg = [a.drawing_no, a.drawing_rev ? 'Rev ' + String(a.drawing_rev).replace(/^rev\.?\s*/i, '') : ''].filter(Boolean).join(' ').trim();
   const fd = EXTRA[0], fw = EXTRA[1];
