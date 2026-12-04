@@ -1332,6 +1332,9 @@ autoOpenVerifyFromUrl();
       chip('submitted ✓', 'ok');
     }
   };
+  /* Page reopened by the tablet with the same entries that were already sent:
+     show it as submitted again (nothing is sent). */
+  window.qcShowSubmitted = function(text){ settle('submitted'); chip(text || 'submitted ✓', 'ok'); };
   /* Called by the form when sending failed. If the row had already been saved,
      the record counts as submitted: re-sending it would make a second row. */
   window.qcSubmitFailed = function(err){
@@ -1683,6 +1686,12 @@ autoOpenVerifyFromUrl();
     var today = new Date().toDateString() === d.toDateString();
     return (today ? 'today' : p(d.getDate()) + '/' + p(d.getMonth()+1)) + ' at ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
+  /* the newest "sent"/"unsure" note for exactly what is on screen now */
+  window.qcSentLookup = function(){
+    var k = fingerprint(), now = Date.now(), hit = null;
+    load().forEach(function(x){ if(x.k === k && now - x.t < KEEP_MS && (!hit || x.t > hit.t)) hit = x; });
+    return hit ? { s: hit.s, when: when(hit.t), jo: hit.jo } : null;
+  };
   var inner = window.submitRecord;
   if(typeof inner === 'function'){
     window.submitRecord = function(){
@@ -1804,6 +1813,43 @@ autoOpenVerifyFromUrl();
       });
     });
   };
+})();
+</script>
+<script id="qc-restore-check">
+/* Android Chrome closes background tabs to save memory. When QC opens the tab
+   again, the page reloads and Chrome puts the typed entries back - but the
+   counters and the "submitted" status were lost (it showed 0 / 19 rows and
+   "Sync: ready" on a sheet that was already sent). This puts them back:
+   rows are counted again and, if exactly these entries were already sent from
+   this tablet, the sheet shows "Sync: submitted ✓ (time)" with Submit locked.
+   Nothing is sent. */
+(function(){
+  var done = false;
+  function anyEntry(){
+    try{ return typeof collectRows === 'function' && collectRows().length > 0; }catch(e){ return false; }
+  }
+  function check(){
+    if(done || /[#&]verify=/.test(location.hash + location.search)) return;
+    if(!anyEntry()) return;
+    try{ if(typeof updateChips === 'function') updateChips(); }catch(e){}
+    var hit = typeof window.qcSentLookup === 'function' ? window.qcSentLookup() : null;
+    if(!hit) return;
+    done = true;
+    if(hit.s === 'sent' && typeof window.qcShowSubmitted === 'function'){
+      window.qcShowSubmitted('submitted ✓ (' + hit.when + ')');
+    }else if(hit.s === 'unsure'){
+      var c = document.getElementById('chipSync');
+      if(c){ c.textContent = 'Sync: sent ' + hit.when + ', no answer - check the Inbox'; c.classList.remove('ok','bad'); c.classList.add('warn'); }
+    }
+  }
+  /* Chrome refills the boxes during loading, without the usual typing events */
+  window.addEventListener('load', function(){ setTimeout(check, 300); setTimeout(check, 1500); });
+  window.addEventListener('pageshow', function(){ setTimeout(check, 300); });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(check, 300); });
+  /* once QC types, it is a new sheet: stop checking */
+  document.addEventListener('input', function(){ done = true; }, true);
+  document.addEventListener('change', function(){ done = true; }, true);
+  document.addEventListener('click', function(e){ if(e.target && e.target.closest && e.target.closest('#submitBtn, #btnSubmit')) done = true; }, true);
 })();
 </script>
 </body>
