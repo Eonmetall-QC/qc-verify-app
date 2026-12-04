@@ -234,6 +234,7 @@
     <button class="pbtn toggle" id="btnPtEdit" onclick="togglePtEdit()" disabled>&#10010; Add / move points</button>
     <button class="pbtn" onclick="openTemplates()">Templates</button>
     <button class="pbtn" id="btnTplSave" onclick="saveTemplate()" disabled>Save as template</button>
+    <button class="pbtn" id="btnShadow" onclick="toggleShadow()" disabled>Show original photo</button>
     <span class="pt-hint" id="ptHint">Take a photo of the clean drawing, or pick a saved template.</span>
   </div>
   <table class="pts" id="ptsTable"><thead><tr><th>#</th><th>Type</th><th>Drawing</th><th>Tol &plusmn;</th><th>Measured</th><th>Result</th></tr></thead><tbody></tbody></table>
@@ -571,16 +572,21 @@ function loadPhotoFromUrl(src, thenRead){
       const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,w,h); x.drawImage(img, 0, 0, w, h);
+      let origUrl = '';
+      if(thenRead && isMeasure() && shadowOn()){ origUrl = c.toDataURL('image/jpeg', 0.85); try{ cleanDrawing(c); }catch(e){ origUrl = ''; } }
       const dataUrl = c.toDataURL('image/jpeg', 0.85);
       const final = new Image();
       final.onload = () => {
         PHOTO = { dataUrl: dataUrl, w: w, h: h, img: final };
+        if(origUrl){ PHOTO.orig = origUrl; PHOTO.cleaned = true; PHOTO.turns = 0; }
+        else if(thenRead && isMeasure()){ PHOTO.orig = dataUrl; PHOTO.cleaned = false; PHOTO.turns = 0; }
         document.body.classList.add('has-photo');
         document.getElementById('btnReread').disabled = false;
         document.getElementById('btnRotL').disabled = false;
         document.getElementById('btnRotR').disabled = false;
         redrawPhoto(); updateChips();
         renderPoints();
+        if(thenRead && isMeasure()) PHOTO.quality = photoQuality(img);
         if(thenRead){ if(isMeasure()) readDims(); else readWithAI(); }
         resolve();
       };
@@ -608,7 +614,9 @@ function rotatePhoto(dir){
   const dataUrl = c.toDataURL('image/jpeg', 0.9);
   const img = new Image();
   img.onload = () => {
+    const prev = PHOTO;
     PHOTO = { dataUrl: dataUrl, w: w, h: h, img: img };
+    if(prev && prev.orig){ PHOTO.orig = prev.orig; PHOTO.cleaned = prev.cleaned; PHOTO.turns = ((prev.turns || 0) + dir + 4) % 4; PHOTO.quality = prev.quality; }
     if(isMeasure()) rotatePoints(dir);
     if(SIGNED) STAMP = findBlankSpot(PHOTO.img, PHOTO.w, PHOTO.h);
     redrawPhoto();
@@ -1253,12 +1261,11 @@ function infoLines(){
   return [
     ['Date', d], ['Job Order No.', v.job], ['Department', v.dept], ['Machine No.', v.mac],
     ['Lot Size', v.lot], ['Sample Size', v.smp], ['Colour', v.col], ['Judgement', v.judge],
-    ['Inspected By', v.insp],
-    ['Measured', s.n ? s.filled + ' of ' + s.n + ' points' + (s.ng ? ', ' + s.ng + ' NG' : (s.filled ? ', all within tolerance' : '')) : '-']
+    ['Inspected By', v.insp]
   ];
 }
 function infoSize(ctx, W, H){
-  const fs = Math.round(Math.max(W, H) * 0.013), lh = Math.round(fs * 1.32), pad = Math.round(fs * 0.6);
+  const fs = Math.round(Math.max(W, H) * 0.0115), lh = Math.round(fs * 1.32), pad = Math.round(fs * 0.6);
   ctx.save(); ctx.font = fs + 'px Arial, sans-serif';
   const lines = infoLines();
   const labW = Math.max.apply(null, lines.map(l => ctx.measureText(l[0] + ': ').width));
@@ -1369,8 +1376,10 @@ function showPtResult(){
   const p = POINTS[SEL], r = judgePoint(p), el = document.getElementById('ptRes');
   el.textContent = r || '–'; el.className = 'res ' + (r === 'OK' ? 'ok' : r === 'NG' ? 'ng' : '');
   const n = num(p.nominal), t = num(p.tol);
-  document.getElementById('ptRange').textContent = (n != null && t != null)
-    ? 'Allowed ' + (Math.round((n - t) * 1000) / 1000) + ' to ' + (Math.round((n + t) * 1000) / 1000) : '';
+  const v = num(p.value);
+  document.getElementById('ptRange').textContent = ((n != null && t != null)
+    ? 'Allowed ' + (Math.round((n - t) * 1000) / 1000) + ' to ' + (Math.round((n + t) * 1000) / 1000) : '') +
+    ((v != null && n != null && n > 0 && Math.abs(v - n) > Math.max(5 * (t || 0.5), n * 0.3)) ? '   ⚠ Very far from ' + p.nominal + ': typing mistake?' : '');
 }
 function onPtEdit(e){
   if(SEL < 0) return;
@@ -1408,7 +1417,7 @@ function togglePtEdit(){
 function setPtHint(){
   const h = document.getElementById('ptHint'); if(!h) return;
   if(!PHOTO) h.textContent = 'Take a photo of the clean drawing, or pick a saved template.';
-  else if(PT_EDIT) h.textContent = 'Tap on a dimension to add a box. Drag a box or the details block to move it. Use the zoom buttons (or two fingers) to see small numbers. Tap the green button again when done.';
+  else if(PT_EDIT) h.textContent = 'Tap on a dimension to add a box. Drag a box, or the white details box (Date … Inspected By), to move it out of the way. Use the zoom buttons (or two fingers) to see small numbers. Tap the green button again when done.';
   else h.textContent = POINTS.length ? 'Tap a box or a row below to type its measurement. Tap "Add / move points" to add more.' : 'Tap "Add / move points", then tap each dimension to check on the drawing.';
 }
 function renderPoints(){
@@ -1420,6 +1429,9 @@ function renderPoints(){
     '<tr><td colspan="6" style="color:#777;">No points yet.</td></tr>';
   document.getElementById('btnPtEdit').disabled = !PHOTO;
   document.getElementById('btnTplSave').disabled = !(PHOTO && POINTS.length);
+  const bs = document.getElementById('btnShadow');
+  bs.disabled = !(PHOTO && PHOTO.orig);
+  bs.textContent = (PHOTO && PHOTO.orig && !PHOTO.cleaned) ? 'Remove shadow' : 'Show original photo';
   setPtHint();
 }
 function rotatePoints(dir){
@@ -1530,6 +1542,7 @@ async function readDims(){
   }
   const a = res.result || {};
   const K = { outer:'outer', hole:'hole', pitch:'pitch' };
+  const unclear = a.photo_ok === false ? (String(a.photo_problem || '').trim() || 'the numbers cannot be read clearly') : '';
   DIMS = (a.dims || []).map(d => {
     const b = d.box_2d || [];
     return { value: String(d.value || '').replace(/[^\d.]/g, ''), kind: K[String(d.kind || '').toLowerCase()] || 'other',
@@ -1546,6 +1559,53 @@ async function readDims(){
                         : 'No dimensions found. Type the drawing value for each point.', DIMS.length ? 'ok' : 'err');
   if(SEL >= 0) selectPoint(SEL);
   redrawPhoto(); renderPoints(); updateChips();
+  if(shot.quality && shot.quality.problem)
+    setAiLine('⚠️ The drawing is not clear: ' + shot.quality.problem + '. Please RETAKE the photo (tap Take photo): hold the tablet straight over the drawing, avoid shadow and glare, and keep the whole drawing in the frame.', 'err');
+  if(unclear && !(shot.quality && shot.quality.problem)){ askRetake('The drawing is not clear: ' + unclear + '.'); return; }
+  if(unclear) return;
+  await offerTemplate(title, dwg);
+}
+/* Photo not clear: tell QC to retake (QC can still carry on with this one). */
+function askRetake(why){
+  setAiLine('⚠️ ' + why + ' Please RETAKE the photo (tap Take photo): hold the tablet straight over the drawing, avoid shadow and glare, and keep the whole drawing in the frame.', 'err');
+  alert('📷 ' + why + '\n\nPlease retake the photo:\n• hold the tablet straight above the drawing\n• no shadow or glare from lights\n• whole drawing inside the frame\n• wait for the camera to focus');
+}
+/* Simple check on the tablet: too dark or blurry (works offline). */
+function photoQuality(img){
+  try{
+    const w = 800, h = Math.max(1, Math.round(img.naturalHeight * 800 / img.naturalWidth));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    let sum = 0;
+    for(let i = 0; i < w * h; i++){ L[i] = 0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2]; sum += L[i]; }
+    let n = 0, m = 0, m2 = 0;
+    for(let yy = 1; yy < h - 1; yy++) for(let xx = 1; xx < w - 1; xx++){
+      const i = yy * w + xx, v = 4 * L[i] - L[i-1] - L[i+1] - L[i-w] - L[i+w];
+      n++; m += v; m2 += v * v;
+    }
+    const mean = sum / (w * h), sharp = m2 / n - (m / n) * (m / n);
+    const q = { mean: Math.round(mean), sharp: Math.round(sharp) };
+    if(mean < 70) q.problem = 'the photo is too dark';
+    else if(sharp < 40) q.problem = 'the photo is blurry (out of focus or shaking)';
+    if(q.problem) setTimeout(() => askRetake('The drawing is not clear: ' + q.problem + '.'), 50);
+    return q;
+  }catch(e){ return null; }
+}
+/* A template already saved for this drawing? Offer it. */
+function tplKey(v){ return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+async function offerTemplate(title, dwg){
+  if(TPL_NAME || !(title || dwg)) return;
+  let list = [];
+  try{ const j = await (await fetch(withQuery(loadSettings().scriptUrl, 'action=dcTplList'))).json(); list = (j && j.templates) || []; }catch(e){ return; }
+  const kt = tplKey(title), kd = tplKey(dwg);
+  const t = list.find(x => { const kn = tplKey(x.name), kw = tplKey(x.dwg);
+    return (kd && kw && kd === kw) || (kt && (kn === kt || (kt.length >= 6 && (kn.indexOf(kt) >= 0 || kt.indexOf(kn) >= 0) && kn.length >= 6))); });
+  if(!t || !isMeasure() || TPL_NAME) return;
+  if(!confirm('A saved template exists for this drawing:\n\n"' + t.name + '"' + (t.points ? ' (' + t.points + ' points)' : '') +
+              '\n\nUse it? The boxes are placed for you; you only type the measurements.' +
+              (POINTS.length ? '\n(The ' + POINTS.length + ' point(s) you added will be replaced.)' : ''))) return;
+  await useTemplate(t.id, true);
 }
 
 /* ---- shared templates (Drive) ---- */
@@ -1568,8 +1628,8 @@ function renderTemplates(){
     '<button onclick="useTemplate(\'' + t.id + '\')">Use</button><button onclick="deleteTemplate(\'' + t.id + '\')">Delete</button></li>').join('')
     : '<li><span class="nm">' + (TPLS.length ? 'No template matches.' : 'No templates saved yet. Measure a drawing, then tap "Save as template".') + '</span></li>';
 }
-async function useTemplate(id){
-  if(POINTS.length && !confirm('Replace the photo and points on screen with this template?')) return;
+async function useTemplate(id, asked){
+  if(!asked && POINTS.length && !confirm('Replace the photo and points on screen with this template?')) return;
   const ul = document.getElementById('tplList');
   ul.innerHTML = '<li><span class="nm">Opening…</span></li>';
   try{
@@ -1581,6 +1641,7 @@ async function useTemplate(id){
     POINTS = (t.points || []).map(p => ({ x: p.x, y: p.y, bx: p.bx, by: p.by, nominal: p.nominal || '', kind: p.kind || 'other',
                                           tol: p.tol || tolFor(p.kind, p.nominal), tolManual: true, value: '' }));
     DIMS = t.dims || []; INFO = null; TPL_NAME = t.name || '';
+    if(PT_EDIT) togglePtEdit();      /* template boxes are already placed: back to typing values */
     if(t.desc && !getVal(EXTRA[0])){ setVal(EXTRA[0], t.desc); setFlag(EXTRA[0], ''); }
     if(t.dwg && !getVal(EXTRA[1])){ setVal(EXTRA[1], t.dwg); setFlag(EXTRA[1], ''); }
     closeModal('tplModal');
@@ -1628,6 +1689,78 @@ async function deleteTemplate(id){
 /* the details block on the photo follows what QC types */
 document.addEventListener('input', e => { if(isMeasure() && PHOTO && e.target.closest && e.target.closest('table.det')) redrawPhoto(); }, true);
 document.addEventListener('change', e => { if(isMeasure() && PHOTO && e.target.closest && e.target.closest('table.det')) redrawPhoto(); }, true);
+
+/* ---- remove hand shadow / uneven light: make the photo look like the printed drawing ----
+   The paper brightness at each spot is found by a "closing" (brightest nearby, then darkest
+   nearby): thin printed lines and numbers drop out, but the edge of a shadow stays sharp.
+   Dividing by it turns paper white everywhere, in or out of the shadow. */
+function cleanDrawing(srcCanvas){
+  const W = srcCanvas.width, H = srcCanvas.height;
+  const x = srcCanvas.getContext('2d'), id = x.getImageData(0, 0, W, H), d = id.data;
+  const L = new Float32Array(W * H);
+  for(let i = 0; i < W * H; i++) L[i] = 0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2];
+  /* half size for speed */
+  const sw = Math.ceil(W / 2), sh = Math.ceil(H / 2), S = new Float32Array(sw * sh);
+  for(let yy = 0; yy < sh; yy++) for(let xx = 0; xx < sw; xx++){
+    const X = Math.min(W - 1, xx * 2), Y = Math.min(H - 1, yy * 2), X1 = Math.min(W - 1, X + 1), Y1 = Math.min(H - 1, Y + 1);
+    S[yy * sw + xx] = Math.max(L[Y * W + X], L[Y * W + X1], L[Y1 * W + X], L[Y1 * W + X1]);
+  }
+  const R = Math.max(4, Math.round(Math.max(sw, sh) / 220));      /* ~10 px at full size on a 2200 px photo */
+  function filt(A, horiz, isMax){
+    const O = new Float32Array(sw * sh), n = horiz ? sw : sh, lines = horiz ? sh : sw;
+    for(let l = 0; l < lines; l++){
+      for(let k = 0; k < n; k++){
+        let m = isMax ? -1 : 1e9;
+        const a = Math.max(0, k - R), b = Math.min(n - 1, k + R);
+        for(let j = a; j <= b; j++){
+          const v = horiz ? A[l * sw + j] : A[j * sw + l];
+          if(isMax ? v > m : v < m) m = v;
+        }
+        if(horiz) O[l * sw + k] = m; else O[k * sw + l] = m;
+      }
+    }
+    return O;
+  }
+  let BG = filt(filt(S, true, true), false, true);       /* brightest nearby: lines disappear */
+  BG = filt(filt(BG, true, false), false, false);        /* darkest nearby: shadow edges come back sharp */
+  for(let yy = 0; yy < H; yy++){
+    const fy = Math.min(sh - 1.001, Math.max(0, yy / 2)), y0 = Math.floor(fy), ty = fy - y0;
+    for(let xx = 0; xx < W; xx++){
+      const fx = Math.min(sw - 1.001, Math.max(0, xx / 2)), x0 = Math.floor(fx), tx = fx - x0;
+      const a = BG[y0 * sw + x0], b = BG[y0 * sw + x0 + 1], c = BG[(y0 + 1) * sw + x0], e = BG[(y0 + 1) * sw + x0 + 1];
+      const bg = Math.max(20, (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty);
+      let v = L[yy * W + xx] / bg;                       /* 1 = clean paper, smaller = ink */
+      v = (v - 0.45) / (0.86 - 0.45);                    /* faint grey -> white, printed lines -> black */
+      v = Math.max(0, Math.min(1, v));
+      v = Math.round(255 * Math.pow(v, 1.3));
+      const i = (yy * W + xx) * 4; d[i] = d[i+1] = d[i+2] = v;
+    }
+  }
+  x.putImageData(id, 0, 0);
+  return srcCanvas;
+}
+
+const SHADOW_KEY = 'dc_shadow_v1';
+function shadowOn(){ return safeStorageGet(SHADOW_KEY) !== 'off'; }
+/* Switch between the shadow-free photo and the photo as taken (same size and turn, so boxes stay put). */
+async function toggleShadow(){
+  if(!PHOTO || !PHOTO.orig) return;
+  const want = !PHOTO.cleaned, b = document.getElementById('btnShadow');
+  b.disabled = true; b.textContent = 'Working…';
+  const img = new Image(); img.src = PHOTO.orig; await img.decode();
+  let c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  for(let t = 0; t < (PHOTO.turns || 0); t++){        /* turn right, like the rotate button */
+    const r = document.createElement('canvas'); r.width = c.height; r.height = c.width;
+    const x = r.getContext('2d'); x.translate(r.width / 2, r.height / 2); x.rotate(Math.PI / 2); x.drawImage(c, -c.width / 2, -c.height / 2);
+    c = r;
+  }
+  if(want) cleanDrawing(c);
+  const url = c.toDataURL('image/jpeg', 0.85), out = new Image(); out.src = url; await out.decode();
+  Object.assign(PHOTO, { dataUrl: url, img: out, w: c.width, h: c.height, cleaned: want });
+  safeStorageSet(SHADOW_KEY, want ? 'on' : 'off');
+  INFO = null; redrawPhoto(); renderPoints();
+}
 
 function rereadPhoto(){ if(isMeasure()) readDims(); else readWithAI(); }
 function exportComposite(){
