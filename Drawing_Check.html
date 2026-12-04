@@ -1511,10 +1511,15 @@ async function dcCall(obj, waitTries){
   const url = loadSettings().scriptUrl;
   obj.token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const body = JSON.stringify(obj);
+  const ac = (typeof AbortController === 'function') ? new AbortController() : null;
+  const tm = ac ? setTimeout(() => ac.abort(), 120000) : null;      /* never wait more than 2 minutes */
   try{
-    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: body });
+    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: body, signal: ac ? ac.signal : undefined });
+    clearTimeout(tm);
     return await r.json();
   }catch(e){
+    clearTimeout(tm);
+    if(e && e.name === 'AbortError') return { ok: false, error: 'no answer after 2 minutes' };
     try{
       await fetch(url, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: body });
       for(let i = 0; i < (waitTries || 25); i++){
@@ -1529,15 +1534,20 @@ async function readDims(){
   if(!PHOTO) return;
   if(navigator.onLine === false){ setAiLine('Offline: type the drawing values yourself, or connect and tap Read again.', 'err'); return; }
   const btn = document.getElementById('btnReread'); btn.disabled = true;
-  setAiLine('Reading the drawing title and dimensions… you can start tapping points now.', 'busy');
-  const shot = PHOTO;
-  const res = await dcCall({ action: 'dcDims', mime: 'image/jpeg', image: PHOTO.dataUrl.split(',')[1] });
+  const shot = PHOTO, t0 = Date.now();
+  const busy = () => setAiLine('Reading the drawing title and dimensions… ' + Math.round((Date.now() - t0) / 1000) + ' s (usually 10–40 s). You can start tapping points now.', 'busy');
+  busy(); const tick = setInterval(() => { if(PHOTO === shot) busy(); }, 1000);
+  const res = await dcCall({ action: 'dcDims', mime: 'image/jpeg', image: PHOTO.dataUrl.split(',')[1] }, 45);
+  clearInterval(tick);
   btn.disabled = false;
   if(PHOTO !== shot) return;                   /* photo changed meanwhile */
   if(!res || !res.ok){
-    const msg = String((res && res.error) || 'no answer');
-    setAiLine((/GEMINI_API_KEY|api key/i.test(msg) ? 'Reading is not set up on the server.' : 'Could not read the drawing (' + msg + ').') +
-              ' Type the drawing values yourself, or tap Read again.', 'err');
+    const msg = String((res && res.error) || 'no answer from the server');
+    setAiLine((/GEMINI_API_KEY|api key/i.test(msg) ? 'Reading is not set up on the server (Gemini key).'
+             : /bad row/i.test(msg) ? 'The server still runs the OLD DrawingCheck.gs: in Apps Script use Deploy → Manage deployments → New version.'
+             : !res ? 'No answer from the server. If DrawingCheck.gs was just updated, check it was deployed as a New version.'
+             : 'Could not read the drawing (' + msg + ').') +
+              ' Meanwhile type the drawing values yourself, or tap Read again.', 'err');
     return;
   }
   const a = res.result || {};
