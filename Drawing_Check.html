@@ -137,6 +137,47 @@
     .page{ width:210mm; box-shadow:none; }
     @page{ size:A4; margin:0; }
   }
+  /* ===== Measure on tablet (tap points on the clean drawing) ===== */
+  .mode-row{ display:flex; gap:6px; margin:8px 0 6px; font-family:Arial, sans-serif; }
+  .mode-row label{ flex:1; border:1px solid #888; border-radius:5px; padding:8px 10px; font-size:12px; cursor:pointer; background:#f4f4f4; }
+  .mode-row label.on{ background:#1c1c1c; color:#fff; border-color:#1c1c1c; }
+  .mode-row input{ margin-right:6px; }
+  .mode-row small{ display:block; font-weight:normal; opacity:0.8; margin-top:2px; }
+  .pt-tools{ display:none; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; font-family:Arial, sans-serif; }
+  body.measure .pt-tools{ display:flex; }
+  .pbtn.toggle.on{ background:#1a7a2e; color:#fff; border-color:#1a7a2e; }
+  .pt-hint{ font-size:11px; color:#555; flex-basis:100%; }
+  body.measure:not(.verify-mode) #photoCanvas{ touch-action:pan-x pan-y pinch-zoom; }
+  .pz-row{ display:none; align-items:center; gap:6px; margin-left:14px; }
+  body.measure:not(.verify-mode) .pz-row{ display:inline-flex; }
+  .pz-row span{ font-size:11px; color:#444; min-width:38px; text-align:center; }
+  body.pz.measure:not(.verify-mode) .photo-box{ display:block; overflow:auto; max-height:78vh; }
+  body.pz.measure:not(.verify-mode) #photoCanvas{ max-width:none; }
+  table.pts{ display:none; width:100%; border-collapse:collapse; margin-top:8px; font-family:Arial, sans-serif; font-size:12px; }
+  body.measure.has-photo table.pts{ display:table; }
+  table.pts th, table.pts td{ border:1px solid #999; padding:4px 6px; text-align:center; }
+  table.pts th{ background:#eee; font-size:11px; }
+  table.pts tr.sel td{ background:#e3f0ff; }
+  table.pts td.ok{ color:var(--pass); font-weight:700; }
+  table.pts td.ng{ color:#fff; background:var(--fail); font-weight:700; }
+  table.pts tr{ cursor:pointer; }
+  .pt-editor{ display:none; position:fixed; left:0; right:0; bottom:52px; z-index:60; background:#fff; border-top:3px solid #1a7a2e;
+    box-shadow:0 -4px 14px rgba(0,0,0,0.25); padding:10px 12px; font-family:Arial, sans-serif; font-size:13px; }
+  .pt-editor.show{ display:block; }
+  .pt-editor .row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .pt-editor input, .pt-editor select{ font-size:16px; padding:7px 8px; border:1px solid #999; border-radius:4px; }
+  .pt-editor input.nom{ width:90px; } .pt-editor input.tol{ width:70px; } .pt-editor input.meas{ width:130px; font-weight:700; border:2px solid #1a7a2e; }
+  .pt-editor .chips{ display:flex; gap:5px; flex-wrap:wrap; }
+  .pt-editor .chips button{ font-size:13px; padding:5px 9px; border:1px solid #bbb; background:#f6f6f6; border-radius:12px; cursor:pointer; }
+  .pt-editor .res{ font-weight:700; padding:6px 12px; border-radius:4px; background:#eee; min-width:60px; text-align:center; }
+  .pt-editor .res.ok{ background:var(--pass); color:#fff; } .pt-editor .res.ng{ background:var(--fail); color:#fff; }
+  .pt-editor .btns{ display:flex; gap:8px; }
+  .pt-editor .btns button{ flex:1; padding:10px; font-size:13px; font-weight:700; border-radius:4px; border:1px solid #888; background:#f4f4f4; cursor:pointer; }
+  .pt-editor .btns button.done{ background:#1c1c1c; color:#fff; border-color:#1c1c1c; }
+  .pt-editor .btns button.del{ color:var(--fail); }
+  .tpl-filter{ width:100%; padding:8px; font-size:14px; border:1px solid #ccc; border-radius:4px; margin-bottom:8px; }
+  #chipPts{ display:none; } body.measure:not(.verify-mode) #chipPts{ display:inline; }
+  body.verify-mode table.pts{ display:none !important; }
 </style>
 <style id="qc-no-pull-refresh">html, body{ overscroll-behavior-y: contain; }   /* no reload when the page is dragged down from the top */</style>
 </head>
@@ -145,6 +186,7 @@
 <div class="statusbar">
   <strong>QF-QC-002(B)</strong>
   <span class="chip" id="chipPhoto">Photo: none</span>
+  <span class="chip" id="chipPts">Points: 0</span>
   <span class="chip" id="chipFields">Details: 0 / 9</span>
   <span class="chip" id="chipJudge">Judgement: not set</span>
   <span class="chip" id="chipSync">Sync: ready</span>
@@ -163,13 +205,17 @@
     <h1>QC Inspection &ndash; Drawing Check</h1>
     <span class="sub">For new products without an inspection form</span>
   </div>
-  <p class="hint edit-only">Take a photo of the marked-up drawing. The details written on it are read automatically; check each one before you submit.</p>
+  <p class="hint edit-only" id="modeHint">Take a photo of the marked-up drawing. The details written on it are read automatically; check each one before you submit.</p>
 
   <h2>Drawing</h2>
+  <div class="mode-row edit-only" id="modeRow">
+    <label id="modeMeasureLbl"><input type="radio" name="dcmode" value="measure" onchange="setMode('measure')"><b>Measure on tablet</b><small>Photo of the clean drawing, tap each point, type the measurement</small></label>
+    <label id="modeSheetLbl"><input type="radio" name="dcmode" value="sheet" onchange="setMode('sheet')"><b>Handwritten sheet</b><small>Photo of a drawing already written on; details are read automatically</small></label>
+  </div>
   <div class="photo-actions edit-only">
     <button class="pbtn main" onclick="document.getElementById('camInput').click()">Take photo</button>
     <button class="pbtn" onclick="document.getElementById('fileInput').click()">Choose from files</button>
-    <button class="pbtn" id="btnReread" onclick="readWithAI()" disabled>Read again</button>
+    <button class="pbtn" id="btnReread" onclick="rereadPhoto()" disabled>Read again</button>
     <input type="file" id="camInput"  accept="image/*" capture="environment" style="display:none" onchange="onPhotoPicked(this)">
     <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="onPhotoPicked(this)">
   </div>
@@ -177,12 +223,20 @@
     <button class="rbtn" id="btnRotL" onclick="rotatePhoto(-1)" title="Rotate left" aria-label="Rotate left" disabled>&#8634;</button>
     <button class="rbtn" id="btnRotR" onclick="rotatePhoto(1)"  title="Rotate right" aria-label="Rotate right" disabled>&#8635;</button>
     <span class="rhint">Rotate if the drawing is sideways</span>
+    <span class="pz-row"><button class="rbtn" onclick="photoZoom(-1)" title="Smaller" aria-label="Photo smaller">&minus;</button><span id="pzChip">100%</span><button class="rbtn" onclick="photoZoom(1)" title="Bigger" aria-label="Photo bigger">+</button><button class="rbtn" style="width:auto;padding:0 10px;font-size:13px;" onclick="photoZoom(0)">Fit</button></span>
   </div>
   <div class="photo-box verify-allow">
     <div class="empty" id="photoEmpty">No photo yet.</div>
     <canvas id="photoCanvas"></canvas>
   </div>
   <div class="ai-line" id="aiLine"></div>
+  <div class="pt-tools edit-only">
+    <button class="pbtn toggle" id="btnPtEdit" onclick="togglePtEdit()" disabled>&#10010; Add / move points</button>
+    <button class="pbtn" onclick="openTemplates()">Templates</button>
+    <button class="pbtn" id="btnTplSave" onclick="saveTemplate()" disabled>Save as template</button>
+    <span class="pt-hint" id="ptHint">Take a photo of the clean drawing, or pick a saved template.</span>
+  </div>
+  <table class="pts" id="ptsTable"><thead><tr><th>#</th><th>Type</th><th>Drawing</th><th>Tol &plusmn;</th><th>Measured</th><th>Result</th></tr></thead><tbody></tbody></table>
   <p class="hint verify-only" id="stampHint">Tap <b>Sign</b> on the Verified By line. Your signature, name and date are placed in an empty part of the drawing; drag it to move it.</p>
 
   <h2>Inspection details</h2>
@@ -233,6 +287,41 @@
   <button class="btn-primary"   id="btnVerifySave" onclick="verifyAndSave()" style="display:none;">Verify &amp; Save</button>
   <button class="btn-secondary" id="btnExitVerify" onclick="exitVerifyMode()" style="display:none;">Exit</button>
   <button class="btn-danger"    id="btnReset"      onclick="resetForm()">Reset</button>
+</div>
+
+<div id="ptEditor" class="pt-editor">
+  <div class="row"><b id="ptTitle">Point 1</b><span style="color:#666;font-size:12px;">Drawing value from the drawing:</span><div class="chips" id="ptChips"></div></div>
+  <div class="row">
+    <label>Drawing <input class="nom" id="ptNom" inputmode="decimal" autocomplete="off"></label>
+    <label>Type <select id="ptKind">
+      <option value="outer">Length / width (outer) &plusmn;1.0</option>
+      <option value="hole">Hole &Oslash; &plusmn;10%</option>
+      <option value="pitch">Hole to hole / position (&le;100 &plusmn;0.5, &gt;100 &plusmn;1.0)</option>
+      <option value="other">Other &plusmn;0.5</option>
+    </select></label>
+    <label>&plusmn; <input class="tol" id="ptTol" inputmode="decimal" autocomplete="off"></label>
+  </div>
+  <div class="row">
+    <label><b>Measured</b> <input class="meas" id="ptMeas" inputmode="decimal" autocomplete="off" enterkeyhint="next"></label>
+    <span class="res" id="ptRes">&ndash;</span>
+    <span style="color:#666;font-size:12px;" id="ptRange"></span>
+  </div>
+  <div class="btns">
+    <button class="del" onclick="deletePoint()">Delete point</button>
+    <button onclick="stepPoint(-1)">&#9664; Prev</button>
+    <button onclick="stepPoint(1)">Next &#9654;</button>
+    <button class="done" onclick="selectPoint(-1)">Done</button>
+  </div>
+</div>
+
+<div id="tplModal" class="modal">
+  <div class="modal-box">
+    <h3>Drawing templates (shared on Drive)</h3>
+    <input class="tpl-filter" id="tplFilter" placeholder="Search drawing name or no." oninput="renderTemplates()">
+    <ul class="pending-list" id="tplList"><li><span class="nm">Loading&hellip;</span></li></ul>
+    <p class="note">A template keeps the drawing photo and where each point goes, with its drawing value and tolerance. Measurements are never saved in a template.</p>
+    <div class="modal-actions"><button onclick="closeModal('tplModal')" class="btn-secondary">Close</button></div>
+  </div>
 </div>
 
 <div id="settingsPanel" class="settings-panel">
@@ -448,6 +537,12 @@ function updateChips(){
     cs.textContent = navigator.onLine === false ? 'Sync: offline' : (DC_SUBMITTED ? 'Sync: submitted \u2713' : 'Sync: ready');
     cs.className = 'chip' + (navigator.onLine === false ? ' warn' : ' ok');
   }
+  const ct = document.getElementById('chipPts');
+  if(ct && typeof ptStats === 'function'){
+    const s = ptStats();
+    ct.textContent = 'Points: ' + s.filled + ' / ' + s.n + (s.ng ? ' (' + s.ng + ' NG)' : '');
+    ct.className = 'chip' + (s.ng ? ' warn' : (s.n && s.filled === s.n ? ' ok' : ''));
+  }
 }
 window.addEventListener('online', updateChips);
 window.addEventListener('offline', updateChips);
@@ -457,6 +552,10 @@ function onPhotoPicked(input){
   const file = input.files && input.files[0];
   input.value = '';
   if(!file) return;
+  if(isMeasure()){
+    if(POINTS.length && !confirm('A new photo removes the ' + POINTS.length + ' point(s) on screen. Continue?')) return;
+    POINTS = []; DIMS = []; INFO = null; TPL_NAME = ''; selectPoint(-1);
+  }
   const reader = new FileReader();
   reader.onload = () => loadPhotoFromUrl(reader.result, true);
   reader.onerror = () => alert('Could not open that photo. Try taking it again.');
@@ -481,7 +580,8 @@ function loadPhotoFromUrl(src, thenRead){
         document.getElementById('btnRotL').disabled = false;
         document.getElementById('btnRotR').disabled = false;
         redrawPhoto(); updateChips();
-        if(thenRead) readWithAI();
+        renderPoints();
+        if(thenRead){ if(isMeasure()) readDims(); else readWithAI(); }
         resolve();
       };
       final.src = dataUrl;
@@ -509,6 +609,7 @@ function rotatePhoto(dir){
   const img = new Image();
   img.onload = () => {
     PHOTO = { dataUrl: dataUrl, w: w, h: h, img: img };
+    if(isMeasure()) rotatePoints(dir);
     if(SIGNED) STAMP = findBlankSpot(PHOTO.img, PHOTO.w, PHOTO.h);
     redrawPhoto();
   };
@@ -624,9 +725,18 @@ function submitRecord(){
           '\n\nIf a detail truly does not apply, type "-".');
     return;
   }
+  if(isMeasure()){
+    const s = ptStats();
+    const empty = POINTS.map((p, i) => String(p.value).trim() ? '' : '#' + (i + 1)).filter(Boolean);
+    if(!s.filled && !confirm('No measurement has been typed on the drawing yet.\n\nSubmit the details only?')) return;
+    if(s.filled && empty.length && !confirm('Point ' + empty.join(', ') + ' not measured (not checked in this process).\nThey are left off the saved photo.\n\nSubmit anyway?')) return;
+    if(s.ng && v.judge === 'Accept' && !confirm(s.ng + ' point(s) are outside tolerance (NG), but the Judgement is Accept.\n\nSubmit anyway?')) return;
+    selectPoint(-1);
+  }
   const rows = [['Description', v.desc], ['Drawing No.', v.dwg || '—']]
     .concat(FIELDS.map(f => [f.label, v[f.k]]))
-    .concat([['Category', 'Other']]);
+    .concat([['Category', 'Other']])
+    .concat(isMeasure() ? [['Measured', (function(s){ return s.filled + ' of ' + s.n + ' points' + (s.ng ? ', ' + s.ng + ' NG' : ', all OK'); })(ptStats())]] : []);
   document.getElementById('confirmList').innerHTML =
     rows.map(r => '<tr><td>' + escapeHtml(r[0]) + '</td><td><b>' + escapeHtml(r[1]) + '</b></td></tr>').join('');
   document.getElementById('confirmModal').classList.add('show');
@@ -636,7 +746,7 @@ function buildRow(v){
   const res = {Acc:'', Waive:'', 'Rw/So':'', 'Rtn/Scrap':'', Pending:''};
   if(JUDGE_COL[v.judge]) res[JUDGE_COL[v.judge]] = 'v';
   const remark = [v.col && v.col !== '-' ? 'Colour: ' + v.col : '',
-                  v.dwg ? 'Dwg: ' + v.dwg : '', v.rem].filter(Boolean).join('; ');
+                  v.dwg ? 'Dwg: ' + v.dwg : '', v.rem, isMeasure() ? ngSummary() : ''].filter(Boolean).join('; ');
   return {
     'No.': '',
     'Job Order No.': v.job,
@@ -668,7 +778,10 @@ async function confirmSubmit(){
   const v = collectRecord();
   const capturedAt = stampNow();
   const recordId = capturedAt + '_' + Math.random().toString(36).slice(2,6);
+  const shot = isMeasure() ? exportComposite() : PHOTO.dataUrl;
   const state = { v:1, kind:'drawing-check', recordId: recordId, fields: v,
+                  mode: isMeasure() ? 'measure' : 'sheet', template: isMeasure() ? TPL_NAME : '',
+                  points: isMeasure() ? POINTS.map(p => ({ x: p.x, y: p.y, nominal: p.nominal, kind: p.kind, tol: p.tol, value: p.value, result: judgePoint(p) })) : [],
                   flags: FIELDS.concat(EXTRA).reduce((o,f)=>{ o[f.k] = document.getElementById(f.tr).dataset.flag || ''; return o; }, {}) };
   const done = (ok, msg) => {
     _submitting = false; btn.disabled = false; main.disabled = false; btn.textContent = 'Submit';
@@ -691,7 +804,7 @@ async function confirmSubmit(){
   try{
     await fetch(url, {
       method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ screenshot: PHOTO.dataUrl, capturedAt: capturedAt, dateStr: v.date,
+      body: JSON.stringify({ screenshot: shot, capturedAt: capturedAt, dateStr: v.date,
                              rowNum: rowNum, recordId: recordId, formName: FORM_NAME, state: JSON.stringify(state) })
     });
   }catch(e){}
@@ -723,6 +836,10 @@ function resetForm(silent){
   document.getElementById('inspectedByLine').value = '';
   document.getElementById('f_date').valueAsDate = new Date();
   document.getElementById('f_smp').value = '1';
+  document.getElementById('f_dept').value = 'Laser';
+  POINTS = []; DIMS = []; INFO = null; TPL_NAME = ''; selectPoint(-1);
+  if(PT_EDIT) togglePtEdit();
+  photoZoom(0);
   setAiLine('');
   updateChips();
 }
@@ -838,6 +955,7 @@ function findBlankSpot(img, W, H){
 }
 function drawComposite(ctx, W, H){
   ctx.drawImage(PHOTO.img, 0, 0, W, H);
+  if(isMeasure()){ drawPoints(ctx, W, H); drawInfo(ctx, W, H); }
   if(!SIGNED || !STAMP) return;
   const sz = stampSize(W, H, STAMP.s);
   const x = Math.round(STAMP.x * W), y = Math.round(STAMP.y * H);
@@ -1039,9 +1157,497 @@ function autoOpenVerifyFromUrl(){
   loadForVerify(Number(m[1]));
 }
 
+/* ================= Measure on tablet =================
+   QC photographs the CLEAN drawing, taps each point to check and types the
+   measurement. The boxes and a details block are drawn onto the photo that is
+   sent, so the Inbox row, Drive photo and supervisor verification work exactly
+   as for a handwritten sheet. "Handwritten sheet" mode is unchanged. */
+const MODE_KEY = 'dc_mode_v1';
+let MODE = 'measure';
+let POINTS = [];          /* {x,y, bx,by (fractions), nominal, kind, tol, tolManual, value} */
+let DIMS = [];            /* printed dimensions found by AI: {value, kind, fx, fy} */
+let INFO = null;          /* details block top-left {x,y} as fractions */
+let SEL = -1, PT_EDIT = false, TPL_NAME = '', _exporting = false, TPLS = [];
+
+function isMeasure(){ return MODE === 'measure' && !VERIFY_ROW; }
+function setMode(m, quiet){
+  MODE = (m === 'sheet') ? 'sheet' : 'measure';
+  if(!quiet) safeStorageSet(MODE_KEY, MODE);
+  document.querySelectorAll('input[name=dcmode]').forEach(r => r.checked = (r.value === MODE));
+  document.getElementById('modeMeasureLbl').classList.toggle('on', MODE === 'measure');
+  document.getElementById('modeSheetLbl').classList.toggle('on', MODE === 'sheet');
+  document.body.classList.toggle('measure', MODE === 'measure');
+  const hint = document.getElementById('modeHint');
+  if(hint) hint.textContent = MODE === 'measure'
+    ? 'Take a photo of the clean drawing (no need to photocopy or write on it), tap each point to check and type the measurement. Fill in the details below.'
+    : 'Take a photo of the marked-up drawing. The details written on it are read automatically; check each one before you submit.';
+  if(MODE !== 'measure'){ selectPoint(-1); if(PT_EDIT) togglePtEdit(); }
+  redrawPhoto(); renderPoints(); updateChips();
+}
+
+/* ---- tolerance rules (QC can always change the tolerance of a point) ---- */
+function num(v){ const n = parseFloat(String(v == null ? '' : v).replace(',', '.').replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : null; }
+function tolFor(kind, nominal){
+  const n = num(nominal);
+  if(kind === 'outer') return '1.0';
+  if(kind === 'hole')  return n == null ? '' : String(Math.round(n * 0.10 * 100) / 100);
+  if(kind === 'pitch') return n == null ? '0.5' : (n > 100 ? '1.0' : '0.5');
+  return '0.5';
+}
+function judgePoint(p){
+  const v = num(p.value), n = num(p.nominal), t = num(p.tol);
+  if(v == null || n == null || t == null) return '';
+  return Math.abs(v - n) <= t + 1e-9 ? 'OK' : 'NG';
+}
+function ptStats(){
+  const filled = POINTS.filter(p => String(p.value).trim() !== '').length;
+  const ng = POINTS.filter(p => judgePoint(p) === 'NG').length;
+  return { n: POINTS.length, filled: filled, ng: ng };
+}
+
+/* ---- drawing the boxes and the details block ---- */
+function ptFont(W, H){ return Math.round(Math.max(W, H) * 0.018); }
+function drawPoints(ctx, W, H){
+  const fs = ptFont(W, H), pad = Math.round(fs * 0.35), lw = Math.max(2, Math.round(fs / 12));
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  POINTS.forEach((p, i) => {
+    const r = judgePoint(p), val = String(p.value || '').trim();
+    if(_exporting && !val){ p._r = null; return; }      /* not checked in this process: left off the saved photo */
+    const ink = r === 'NG' ? '#c62828' : (val ? '#1a7a2e' : '#777');
+    const text = val ? val + (r === 'NG' ? ' NG' : '') : '?';
+    ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
+    const tw = ctx.measureText(text).width, bw = Math.round(tw + pad * 2), bh = Math.round(fs * 1.35);
+    let bx = Math.round(p.bx * W), by = Math.round(p.by * H);
+    bx = Math.min(W - bw, Math.max(0, bx)); by = Math.min(H - bh, Math.max(0, by));
+    const tx = Math.round(p.x * W), ty = Math.round(p.y * H);
+    /* leader line from the box edge to the point */
+    const cx = Math.min(Math.max(tx, bx), bx + bw), cy = Math.min(Math.max(ty, by), by + bh);
+    ctx.strokeStyle = ink; ctx.lineWidth = lw;
+    const rr = fs * 0.75, dl = Math.hypot(cx - tx, cy - ty) || 1;
+    if(dl > rr){ ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx + (cx - tx) * rr / dl, ty + (cy - ty) * rr / dl); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(tx, ty, rr, 0, Math.PI * 2); ctx.stroke();
+    /* the box */
+    ctx.fillStyle = !val ? 'rgba(255,255,255,0.92)' : (r === 'NG' ? 'rgba(198,40,40,0.92)' : 'rgba(120,220,120,0.88)');
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.lineWidth = lw; ctx.strokeStyle = r === 'NG' ? '#7f0000' : ink;
+    if(!val) ctx.setLineDash([lw * 3, lw * 2]);
+    ctx.strokeRect(bx, by, bw, bh); ctx.setLineDash([]);
+    ctx.fillStyle = r === 'NG' ? '#fff' : '#111';
+    ctx.fillText(text, bx + pad, by + bh / 2);
+    /* point number, small, above the box */
+    ctx.font = 'bold ' + Math.round(fs * 0.55) + 'px Arial, sans-serif';
+    ctx.fillStyle = ink;
+    ctx.fillText('#' + (i + 1), bx, by - fs * 0.38);
+    if(!_exporting && i === SEL){
+      ctx.strokeStyle = '#1565c0'; ctx.lineWidth = lw * 2.5;
+      ctx.strokeRect(bx - lw * 3, by - lw * 3, bw + lw * 6, bh + lw * 6);
+    }
+    p._r = { x: bx, y: by, w: bw, h: bh };
+  });
+  ctx.restore();
+}
+function infoLines(){
+  const v = collectRecord(), s = ptStats();
+  const d = v.date ? v.date.split('-').reverse().join('/') : '';
+  return [
+    ['Date', d], ['Job Order No.', v.job], ['Department', v.dept], ['Machine No.', v.mac],
+    ['Lot Size', v.lot], ['Sample Size', v.smp], ['Colour', v.col], ['Judgement', v.judge],
+    ['Inspected By', v.insp],
+    ['Measured', s.n ? s.filled + ' of ' + s.n + ' points' + (s.ng ? ', ' + s.ng + ' NG' : (s.filled ? ', all within tolerance' : '')) : '-']
+  ];
+}
+function infoSize(ctx, W, H){
+  const fs = Math.round(Math.max(W, H) * 0.013), lh = Math.round(fs * 1.32), pad = Math.round(fs * 0.6);
+  ctx.save(); ctx.font = fs + 'px Arial, sans-serif';
+  const lines = infoLines();
+  const labW = Math.max.apply(null, lines.map(l => ctx.measureText(l[0] + ': ').width));
+  ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
+  const valW = Math.max(fs * 6, Math.max.apply(null, lines.map(l => ctx.measureText(String(l[1] || '-')).width)));
+  const titleW = ctx.measureText('QC INSPECTION - DRAWING CHECK').width;
+  ctx.restore();
+  return { fs: fs, lh: lh, pad: pad, labW: labW, lines: lines,
+           w: Math.round(Math.max(labW + valW, titleW) + pad * 2), h: Math.round(lh * (lines.length + 1) + pad * 2) };
+}
+function drawInfo(ctx, W, H){
+  const z = infoSize(ctx, W, H);
+  if(!INFO) INFO = blankSpotFor(z.w, z.h, W, H);
+  const x = Math.round(Math.min(W - z.w, Math.max(0, INFO.x * W))), y = Math.round(Math.min(H - z.h, Math.max(0, INFO.y * H)));
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.93)'; ctx.fillRect(x, y, z.w, z.h);
+  ctx.strokeStyle = '#1a7a2e'; ctx.lineWidth = Math.max(2, z.fs / 9); ctx.strokeRect(x, y, z.w, z.h);
+  ctx.textBaseline = 'top'; ctx.fillStyle = '#111';
+  ctx.font = 'bold ' + z.fs + 'px Arial, sans-serif';
+  ctx.fillText('QC INSPECTION - DRAWING CHECK', x + z.pad, y + z.pad);
+  z.lines.forEach((l, i) => {
+    const yy = y + z.pad + z.lh * (i + 1);
+    ctx.font = z.fs + 'px Arial, sans-serif'; ctx.fillStyle = '#444';
+    ctx.fillText(l[0] + ':', x + z.pad, yy);
+    ctx.font = 'bold ' + z.fs + 'px Arial, sans-serif';
+    ctx.fillStyle = (l[0] === 'Measured' && /NG/.test(l[1])) ? '#c62828' : '#111';
+    ctx.fillText(String(l[1] || '-'), x + z.pad + z.labW, yy);
+  });
+  ctx.restore();
+  INFO._r = { x: x, y: y, w: z.w, h: z.h };
+}
+/* Emptiest spot of the given size on the photo with the boxes already drawn. */
+function blankSpotFor(bwPx, bhPx, W, H){
+  const sw = 600, sh = Math.max(1, Math.round(600 * H / W));
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const x = c.getContext('2d'); x.drawImage(PHOTO.img, 0, 0, sw, sh);
+  x.save(); x.scale(sw / W, sh / H); drawPoints(x, W, H); x.restore();
+  const d = x.getImageData(0, 0, sw, sh).data, N = sw * sh, L = new Float32Array(N);
+  for(let i = 0; i < N; i++) L[i] = 0.299 * d[i*4] + 0.587 * d[i*4+1] + 0.114 * d[i*4+2];
+  const integ = A => { const I = new Float64Array((sw+1)*(sh+1));
+    for(let yy = 1; yy <= sh; yy++){ let row = 0; for(let xx = 1; xx <= sw; xx++){ row += A[(yy-1)*sw + xx-1]; I[yy*(sw+1)+xx] = I[(yy-1)*(sw+1)+xx] + row; } }
+    return I; };
+  const box = (I, x0, y0, x1, y1) => I[y1*(sw+1)+x1] - I[y0*(sw+1)+x1] - I[y1*(sw+1)+x0] + I[y0*(sw+1)+x0];
+  const IL = integ(L), R = 8, sorted = Array.from(L).sort((a, b) => a - b), paper = sorted[Math.floor(N * 0.9)] || 255;
+  const cost = new Float32Array(N);
+  for(let yy = 0; yy < sh; yy++) for(let xx = 0; xx < sw; xx++){
+    const x0 = Math.max(0, xx-R), y0 = Math.max(0, yy-R), x1 = Math.min(sw, xx+R+1), y1 = Math.min(sh, yy+R+1);
+    const bg = box(IL, x0, y0, x1, y1) / ((x1-x0)*(y1-y0)), i = yy*sw + xx;
+    cost[i] = (bg - L[i] > 14 ? 1 : 0) + (bg < paper * 0.75 ? 2 : 0) + (Math.abs(d[i*4] - d[i*4+1]) > 50 ? 3 : 0);   /* green / red boxes count as ink */
+  }
+  const I = integ(cost), bw = Math.min(sw - 2, Math.max(8, Math.round(sw * bwPx / W))), bh = Math.min(sh - 2, Math.max(6, Math.round(sh * bhPx / H)));
+  const mx = Math.round(sw * 0.02), my = Math.round(sh * 0.02);
+  let best = Infinity, bx = mx, by = my;
+  for(let yy = my; yy + bh <= sh - my; yy += 3) for(let xx = mx; xx + bw <= sw - mx; xx += 3){
+    const v = box(I, xx, yy, xx + bw, yy + bh);
+    if(v < best){ best = v; bx = xx; by = yy; }
+  }
+  return { x: bx / sw, y: by / sh };
+}
+
+/* ---- points: add, select, edit ---- */
+function aspect(){ return PHOTO ? PHOTO.w / PHOTO.h : 1; }
+function nearestDim(fx, fy){
+  let best = null, bd = 0.07;
+  DIMS.forEach(d => { const dd = Math.hypot((d.fx - fx) * aspect(), d.fy - fy); if(dd < bd){ bd = dd; best = d; } });
+  return best;
+}
+function addPoint(fx, fy){
+  const d = nearestDim(fx, fy);
+  const p = { x: fx, y: fy, bx: fx + 0.03, by: fy - 0.07, nominal: d ? d.value : '', kind: d ? d.kind : 'pitch', tol: '', tolManual: false, value: '' };
+  const W = PHOTO.w, H = PHOTO.h, fs = ptFont(W, H), bw = (fs * 4.2) / W, bh = (fs * 1.6) / H;
+  const free = (bx, by) => bx >= 0 && by >= 0 && bx + bw <= 1 && by + bh <= 1 &&
+    POINTS.every(o => !o._r || bx * W > o._r.x + o._r.w + fs * 0.3 || (bx + bw) * W < o._r.x - fs * 0.3 ||
+                                by * H > o._r.y + o._r.h + fs * 0.6 || (by + bh) * H < o._r.y - fs * 0.9) &&
+    !(fx >= bx && fx <= bx + bw && fy >= by && fy <= by + bh);
+  const tries = [[0.03,-0.07],[-0.03-bw,-0.07],[0.03,0.04],[-0.03-bw,0.04],[0.06,-0.13],[-0.06-bw,-0.13],[0.06,0.09],[-0.06-bw,0.09],[0.10,-0.02],[-0.10-bw,-0.02]];
+  const t = tries.find(o => free(fx + o[0], fy + o[1])) || tries[0];
+  p.bx = Math.min(1 - bw, Math.max(0, fx + t[0])); p.by = Math.min(1 - bh, Math.max(0, fy + t[1]));
+  p.tol = tolFor(p.kind, p.nominal);
+  POINTS.push(p);
+  selectPoint(POINTS.length - 1, true);
+}
+function selectPoint(i, focusMeas){
+  SEL = (i >= 0 && i < POINTS.length) ? i : -1;
+  const ed = document.getElementById('ptEditor');
+  if(SEL < 0){ ed.classList.remove('show'); redrawPhoto(); renderPoints(); return; }
+  const p = POINTS[SEL];
+  document.getElementById('ptTitle').textContent = 'Point ' + (SEL + 1);
+  document.getElementById('ptNom').value = p.nominal;
+  document.getElementById('ptKind').value = p.kind;
+  document.getElementById('ptTol').value = p.tol;
+  document.getElementById('ptMeas').value = p.value;
+  const seen = {};
+  document.getElementById('ptChips').innerHTML = DIMS.filter(d => !seen[d.value + d.kind] && (seen[d.value + d.kind] = 1))
+    .map(d => '<button type="button" onclick="pickDim(\'' + escapeHtml(d.value) + '\',\'' + d.kind + '\')">' + (d.kind === 'hole' ? '&Oslash;' : '') + escapeHtml(d.value) + '</button>').join('') ||
+    '<span style="color:#999;font-size:12px;">' + (PHOTO ? 'type it in' : '') + '</span>';
+  ed.classList.add('show');
+  showPtResult(); redrawPhoto(); renderPoints();
+  if(focusMeas) setTimeout(() => { const el = document.getElementById(p.nominal ? 'ptMeas' : 'ptNom'); el.focus(); }, 60);
+}
+function pickDim(v, k){
+  if(SEL < 0) return;
+  const p = POINTS[SEL]; p.nominal = v; p.kind = k; p.tolManual = false; p.tol = tolFor(k, v);
+  selectPoint(SEL); document.getElementById('ptMeas').focus();
+}
+function showPtResult(){
+  if(SEL < 0) return;
+  const p = POINTS[SEL], r = judgePoint(p), el = document.getElementById('ptRes');
+  el.textContent = r || '–'; el.className = 'res ' + (r === 'OK' ? 'ok' : r === 'NG' ? 'ng' : '');
+  const n = num(p.nominal), t = num(p.tol);
+  document.getElementById('ptRange').textContent = (n != null && t != null)
+    ? 'Allowed ' + (Math.round((n - t) * 1000) / 1000) + ' to ' + (Math.round((n + t) * 1000) / 1000) : '';
+}
+function onPtEdit(e){
+  if(SEL < 0) return;
+  const p = POINTS[SEL], id = e.target.id;
+  if(id === 'ptNom'){ p.nominal = e.target.value.trim(); if(!p.tolManual){ p.tol = tolFor(p.kind, p.nominal); document.getElementById('ptTol').value = p.tol; } }
+  if(id === 'ptKind'){ p.kind = e.target.value; p.tolManual = false; p.tol = tolFor(p.kind, p.nominal); document.getElementById('ptTol').value = p.tol; }
+  if(id === 'ptTol'){ p.tol = e.target.value.trim(); p.tolManual = true; }
+  if(id === 'ptMeas'){ p.value = e.target.value.trim(); }
+  showPtResult(); redrawPhoto(); renderPoints(); updateChips();
+}
+['ptNom','ptKind','ptTol','ptMeas'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener(id === 'ptKind' ? 'change' : 'input', onPtEdit);
+});
+document.getElementById('ptMeas').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); stepPoint(1, true); } });
+function stepPoint(d, fromEnter){
+  if(!POINTS.length) return;
+  const n = SEL + d;
+  if(n >= POINTS.length && fromEnter){ selectPoint(-1); return; }
+  selectPoint(Math.max(0, Math.min(POINTS.length - 1, n)), true);
+}
+function deletePoint(){
+  if(SEL < 0) return;
+  if(!confirm('Delete point ' + (SEL + 1) + '?')) return;
+  POINTS.splice(SEL, 1); INFO = null; selectPoint(-1); updateChips();
+}
+function togglePtEdit(){
+  PT_EDIT = !PT_EDIT;
+  document.body.classList.toggle('pt-edit', PT_EDIT);
+  const b = document.getElementById('btnPtEdit');
+  b.classList.toggle('on', PT_EDIT);
+  b.innerHTML = PT_EDIT ? '&#10003; Adding points (tap here to stop)' : '&#10010; Add / move points';
+  setPtHint();
+}
+function setPtHint(){
+  const h = document.getElementById('ptHint'); if(!h) return;
+  if(!PHOTO) h.textContent = 'Take a photo of the clean drawing, or pick a saved template.';
+  else if(PT_EDIT) h.textContent = 'Tap on a dimension to add a box. Drag a box or the details block to move it. Use the zoom buttons (or two fingers) to see small numbers. Tap the green button again when done.';
+  else h.textContent = POINTS.length ? 'Tap a box or a row below to type its measurement. Tap "Add / move points" to add more.' : 'Tap "Add / move points", then tap each dimension to check on the drawing.';
+}
+function renderPoints(){
+  const tb = document.querySelector('#ptsTable tbody'); if(!tb) return;
+  const K = { outer:'Length/width', hole:'Hole Ø', pitch:'Hole/position', other:'Other' };
+  tb.innerHTML = POINTS.map((p, i) => { const r = judgePoint(p);
+    return '<tr class="' + (i === SEL ? 'sel' : '') + '" onclick="selectPoint(' + i + ', true)"><td>' + (i + 1) + '</td><td>' + K[p.kind] + '</td><td>' + escapeHtml(p.nominal || '-') +
+      '</td><td>' + escapeHtml(p.tol || '-') + '</td><td><b>' + escapeHtml(p.value || '') + '</b></td><td class="' + (r === 'OK' ? 'ok' : r === 'NG' ? 'ng' : '') + '">' + (r || (p.value ? '-' : 'to measure')) + '</td></tr>'; }).join('') ||
+    '<tr><td colspan="6" style="color:#777;">No points yet.</td></tr>';
+  document.getElementById('btnPtEdit').disabled = !PHOTO;
+  document.getElementById('btnTplSave').disabled = !(PHOTO && POINTS.length);
+  setPtHint();
+}
+function rotatePoints(dir){
+  const f = dir > 0 ? (x, y) => [1 - y, x] : (x, y) => [y, 1 - x];
+  POINTS.forEach(p => { const a = f(p.x, p.y), b = f(p.bx, p.by); p.x = a[0]; p.y = a[1]; p.bx = b[0]; p.by = b[1]; });
+  DIMS.forEach(d => { const a = f(d.fx, d.fy); d.fx = a[0]; d.fy = a[1]; });
+  INFO = null;
+}
+
+/* ---- touch on the photo (measure mode only; the supervisor's stamp drag is separate) ----
+   One finger on empty paper scrolls the (zoomed) photo; a short tap adds a point.
+   One finger on a box (or the details block) drags it. */
+(function(){
+  const c = document.getElementById('photoCanvas');
+  let drag = null, down = null;
+  const pt = e => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+  const hit = (q, r) => r && q.x * PHOTO.w >= r.x && q.x * PHOTO.w <= r.x + r.w && q.y * PHOTO.h >= r.y && q.y * PHOTO.h <= r.y + r.h;
+  function boxAt(q){ for(let i = POINTS.length - 1; i >= 0; i--) if(hit(q, POINTS[i]._r)) return i; return -1; }
+  const active = () => isMeasure() && PHOTO && !document.body.classList.contains('verify-mode');
+  function grabAt(q){
+    if(!PT_EDIT) return null;
+    const i = boxAt(q);
+    if(i >= 0) return { kind: 'pt', i: i, dx: q.x - POINTS[i].bx, dy: q.y - POINTS[i].by };
+    if(INFO && hit(q, INFO._r)) return { kind: 'info', dx: q.x - INFO.x, dy: q.y - INFO.y };
+    return null;
+  }
+  /* stop the page from scrolling only when a box is touched (so it can be dragged) */
+  c.addEventListener('touchstart', e => {
+    if(!active() || e.touches.length !== 1) return;
+    const t = e.touches[0]; if(grabAt(pt(t))) e.preventDefault();
+  }, { passive: false });
+  c.addEventListener('pointerdown', e => {
+    if(!active()) return;
+    const q = pt(e);
+    down = { q: q, x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+    drag = grabAt(q);
+    if(drag){ e.preventDefault(); if(drag.kind === 'pt') selectPoint(drag.i); c.setPointerCapture && c.setPointerCapture(e.pointerId); }
+  });
+  c.addEventListener('pointermove', e => {
+    if(!drag) return;
+    e.preventDefault();
+    const q = pt(e);
+    if(drag.kind === 'pt'){ const p = POINTS[drag.i]; p.bx = q.x - drag.dx; p.by = q.y - drag.dy; }
+    else { INFO.x = Math.max(0, Math.min(1, q.x - drag.dx)); INFO.y = Math.max(0, Math.min(1, q.y - drag.dy)); }
+    redrawPhoto();
+  });
+  c.addEventListener('pointerup', e => {
+    const wasDrag = drag; drag = null;
+    if(!down || !active()) { down = null; return; }
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), q = down.q; down = null;
+    if(wasDrag || moved > 12) return;                       /* a drag or a scroll, not a tap */
+    const i = boxAt(q);
+    if(i >= 0){ selectPoint(i, true); return; }
+    if(PT_EDIT) addPoint(q.x, q.y);
+  });
+  c.addEventListener('pointercancel', () => { drag = null; down = null; });   /* the browser took over to scroll */
+})();
+
+/* ---- photo zoom (measure mode): make the drawing bigger to see and tap small numbers ---- */
+const PZ_STEPS = [1, 1.5, 2, 3, 4];
+let PZ = 1;
+function photoZoom(d){
+  const box = document.querySelector('.photo-box'), c = document.getElementById('photoCanvas');
+  const i = d === 0 ? 0 : Math.max(0, Math.min(PZ_STEPS.length - 1, PZ_STEPS.indexOf(PZ) + d));
+  const old = PZ; PZ = PZ_STEPS[i];
+  /* keep the middle of what is on screen in the middle */
+  const cx = (box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), cy = (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1);
+  document.body.classList.toggle('pz', PZ > 1);
+  c.style.width = (PZ * 100) + '%';
+  document.getElementById('pzChip').textContent = Math.round(PZ * 100) + '%';
+  if(PZ > 1 && old !== PZ){ box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2; }
+}
+/* ---- AI: printed dimensions and title ---- */
+async function dcCall(obj, waitTries){
+  /* POST and read the answer; if this page cannot read it (file:// pages), send
+     again without reading and collect the answer by token. */
+  const url = loadSettings().scriptUrl;
+  obj.token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const body = JSON.stringify(obj);
+  try{
+    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: body });
+    return await r.json();
+  }catch(e){
+    try{
+      await fetch(url, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: body });
+      for(let i = 0; i < (waitTries || 25); i++){
+        await new Promise(r => setTimeout(r, 2000));
+        try{ const j = await (await fetch(withQuery(url, 'action=dcResult&token=' + obj.token))).json(); if(j && !j.pending) return j; }catch(e2){}
+      }
+    }catch(e3){}
+  }
+  return null;
+}
+async function readDims(){
+  if(!PHOTO) return;
+  if(navigator.onLine === false){ setAiLine('Offline: type the drawing values yourself, or connect and tap Read again.', 'err'); return; }
+  const btn = document.getElementById('btnReread'); btn.disabled = true;
+  setAiLine('Reading the drawing title and dimensions… you can start tapping points now.', 'busy');
+  const shot = PHOTO;
+  const res = await dcCall({ action: 'dcDims', mime: 'image/jpeg', image: PHOTO.dataUrl.split(',')[1] });
+  btn.disabled = false;
+  if(PHOTO !== shot) return;                   /* photo changed meanwhile */
+  if(!res || !res.ok){
+    const msg = String((res && res.error) || 'no answer');
+    setAiLine((/GEMINI_API_KEY|api key/i.test(msg) ? 'Reading is not set up on the server.' : 'Could not read the drawing (' + msg + ').') +
+              ' Type the drawing values yourself, or tap Read again.', 'err');
+    return;
+  }
+  const a = res.result || {};
+  const K = { outer:'outer', hole:'hole', pitch:'pitch' };
+  DIMS = (a.dims || []).map(d => {
+    const b = d.box_2d || [];
+    return { value: String(d.value || '').replace(/[^\d.]/g, ''), kind: K[String(d.kind || '').toLowerCase()] || 'other',
+             fx: b.length === 4 ? (b[1] + b[3]) / 2000 : -1, fy: b.length === 4 ? (b[0] + b[2]) / 2000 : -1 };
+  }).filter(d => d.value);
+  const title = String(a.drawing_title || '').trim();
+  const dwg = [a.drawing_no, a.drawing_rev ? 'Rev ' + String(a.drawing_rev).replace(/^rev\.?\s*/i, '') : ''].filter(Boolean).join(' ').trim();
+  const fd = EXTRA[0], fw = EXTRA[1];
+  if(title && !getVal(fd)){ setVal(fd, title); setFlag(fd, 'ai'); }
+  if(dwg && !getVal(fw)){ setVal(fw, dwg); setFlag(fw, 'ai'); }
+  /* points tapped before the answer came: fill their drawing value if empty */
+  POINTS.forEach(p => { if(!p.nominal){ const d = nearestDim(p.x, p.y); if(d){ p.nominal = d.value; p.kind = d.kind; if(!p.tolManual) p.tol = tolFor(p.kind, p.nominal); } } });
+  setAiLine(DIMS.length ? 'Found ' + DIMS.length + ' dimensions. Tap a point: its drawing value is filled in when the AI found it there; otherwise pick or type it.'
+                        : 'No dimensions found. Type the drawing value for each point.', DIMS.length ? 'ok' : 'err');
+  if(SEL >= 0) selectPoint(SEL);
+  redrawPhoto(); renderPoints(); updateChips();
+}
+
+/* ---- shared templates (Drive) ---- */
+async function openTemplates(){
+  document.getElementById('tplModal').classList.add('show');
+  const ul = document.getElementById('tplList');
+  ul.innerHTML = '<li><span class="nm">Loading…</span></li>';
+  try{
+    const j = await (await fetch(withQuery(loadSettings().scriptUrl, 'action=dcTplList'))).json();
+    if(!j || !j.ok) throw new Error((j && j.error) || 'no answer');
+    TPLS = j.templates || [];
+    renderTemplates();
+  }catch(e){ ul.innerHTML = '<li><span class="nm">Could not load the templates. Check the connection and try again.</span></li>'; }
+}
+function renderTemplates(){
+  const q = (document.getElementById('tplFilter').value || '').trim().toUpperCase();
+  const list = TPLS.filter(t => !q || (t.name + ' ' + t.dwg).toUpperCase().indexOf(q) >= 0);
+  document.getElementById('tplList').innerHTML = list.length ? list.map(t =>
+    '<li><span class="nm"><b>' + escapeHtml(t.name) + '</b><span class="sub">' + escapeHtml([t.dwg, t.points + ' points', t.by].filter(Boolean).join(' · ')) + '</span></span>' +
+    '<button onclick="useTemplate(\'' + t.id + '\')">Use</button><button onclick="deleteTemplate(\'' + t.id + '\')">Delete</button></li>').join('')
+    : '<li><span class="nm">' + (TPLS.length ? 'No template matches.' : 'No templates saved yet. Measure a drawing, then tap "Save as template".') + '</span></li>';
+}
+async function useTemplate(id){
+  if(POINTS.length && !confirm('Replace the photo and points on screen with this template?')) return;
+  const ul = document.getElementById('tplList');
+  ul.innerHTML = '<li><span class="nm">Opening…</span></li>';
+  try{
+    const j = await (await fetch(withQuery(loadSettings().scriptUrl, 'action=dcTplGet&id=' + encodeURIComponent(id)))).json();
+    if(!j || !j.ok) throw new Error((j && j.error) || 'no answer');
+    const t = j.tpl;
+    setMode('measure');
+    await loadPhotoFromUrl(t.image, false);
+    POINTS = (t.points || []).map(p => ({ x: p.x, y: p.y, bx: p.bx, by: p.by, nominal: p.nominal || '', kind: p.kind || 'other',
+                                          tol: p.tol || tolFor(p.kind, p.nominal), tolManual: true, value: '' }));
+    DIMS = t.dims || []; INFO = null; TPL_NAME = t.name || '';
+    if(t.desc && !getVal(EXTRA[0])){ setVal(EXTRA[0], t.desc); setFlag(EXTRA[0], ''); }
+    if(t.dwg && !getVal(EXTRA[1])){ setVal(EXTRA[1], t.dwg); setFlag(EXTRA[1], ''); }
+    closeModal('tplModal');
+    setAiLine('Template "' + TPL_NAME + '" loaded: type the measurement for each point (tap a row or box).', 'ok');
+    redrawPhoto(); renderPoints(); updateChips();
+    if(POINTS.length) selectPoint(0, true);
+  }catch(e){ alert('Could not open the template: ' + e.message); openTemplates(); }
+}
+async function saveTemplate(){
+  if(!PHOTO || !POINTS.length){ alert('Take the photo and add the points first.'); return; }
+  const def = TPL_NAME || [getVal(EXTRA[0]), getVal(EXTRA[1])].filter(Boolean).join(' ');
+  const name = (prompt('Template name (other tablets will see it in Templates):', def) || '').trim();
+  if(!name) return;
+  const b = document.getElementById('btnTplSave'); b.disabled = true; b.textContent = 'Saving…';
+  const res = await dcCall({ action: 'dcTplSave', name: name, dwg: getVal(EXTRA[1]), desc: getVal(EXTRA[0]), image: PHOTO.dataUrl,
+    points: POINTS.map(p => ({ x: p.x, y: p.y, bx: p.bx, by: p.by, nominal: p.nominal, kind: p.kind, tol: p.tol })),
+    dims: DIMS, by: getVal(F('insp')) }, 20);
+  b.textContent = 'Save as template'; renderPoints();
+  if(res && res.ok){ TPL_NAME = name; alert('✅ Template "' + name + '" ' + (res.replaced ? 'updated' : 'saved') + ' on Drive. Every tablet can now pick it from Templates.\n(Measurements are not saved in the template.)'); }
+  else alert('⚠️ The template was not saved: ' + ((res && res.error) || 'no answer from the server') + '. Check the connection and try again.');
+}
+async function deleteTemplate(id){
+  const t = TPLS.find(x => x.id === id);
+  if(!confirm('Delete the template "' + (t ? t.name : '') + '" for all tablets?\n(It goes to the Drive bin for 30 days.)')) return;
+  const res = await dcCall({ action: 'dcTplDelete', id: id }, 10);
+  if(!(res && res.ok)) alert('Could not delete: ' + ((res && res.error) || 'no answer'));
+  openTemplates();
+}
+
+/* ---- inspector and colour lists from the Lists tab (kept on this tablet by the other forms) ---- */
+(function(){
+  try{
+    const c = JSON.parse(localStorage.getItem('qcListsLive') || 'null'); if(!c) return;
+    const nm = x => typeof x === 'string' ? x : (x && (x.name || x.value)) || '';
+    const add = (listId, items) => { const dl = document.getElementById(listId); if(!dl || !items || !items.length) return;
+      const have = {}; [...dl.options].forEach(o => have[o.value.toUpperCase()] = 1);
+      items.map(nm).filter(Boolean).forEach(v => { if(!have[v.toUpperCase()]){ const o = document.createElement('option'); o.value = v; dl.appendChild(o); } }); };
+    if(c.inspectors && c.inspectors.length){
+      if(!document.getElementById('inspList')){ const dl = document.createElement('datalist'); dl.id = 'inspList'; document.body.appendChild(dl); }
+      document.getElementById('f_insp').setAttribute('list', 'inspList'); add('inspList', c.inspectors);
+    }
+    add('colList', c.colours);
+  }catch(e){}
+})();
+/* the details block on the photo follows what QC types */
+document.addEventListener('input', e => { if(isMeasure() && PHOTO && e.target.closest && e.target.closest('table.det')) redrawPhoto(); }, true);
+document.addEventListener('change', e => { if(isMeasure() && PHOTO && e.target.closest && e.target.closest('table.det')) redrawPhoto(); }, true);
+
+function rereadPhoto(){ if(isMeasure()) readDims(); else readWithAI(); }
+function exportComposite(){
+  _exporting = true;
+  const c = document.createElement('canvas'); c.width = PHOTO.w; c.height = PHOTO.h;
+  drawComposite(c.getContext('2d'), PHOTO.w, PHOTO.h);
+  _exporting = false;
+  return c.toDataURL('image/jpeg', 0.88);
+}
+function ngSummary(){
+  const ng = POINTS.map((p, i) => judgePoint(p) === 'NG' ? '#' + (i + 1) + ' ' + p.value + ' (' + p.nominal + '\u00b1' + p.tol + ')' : '').filter(Boolean);
+  const nc = POINTS.map((p, i) => String(p.value).trim() ? '' : '#' + (i + 1)).filter(Boolean);
+  return [ng.length ? 'NG: ' + ng.join(', ') : '', nc.length ? 'Not checked: ' + nc.join(', ') : ''].filter(Boolean).join('; ');
+}
+
 /* ================= Init ================= */
 document.getElementById('f_date').valueAsDate = new Date();
 document.getElementById('f_smp').value = '1';
+document.getElementById('f_dept').value = 'Laser';
+setMode(safeStorageGet(MODE_KEY) || 'measure', true);
 updateChips();
 autoOpenVerifyFromUrl();
 </script>
